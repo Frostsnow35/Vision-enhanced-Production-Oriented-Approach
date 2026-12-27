@@ -63,60 +63,29 @@ async def lifespan(app: FastAPI):
 
     Base.metadata.create_all(bind=engine)
 
-    # 兼容旧表迁移
+    # 兼容旧表迁移：对照模型定义补齐缺失列（SQLite / PostgreSQL 均支持 ADD COLUMN）
+    # 例：旧库 gaps 表缺 reference_expression 时，此前每次作答诊断都因 INSERT 报错而回滚
     try:
-        from sqlalchemy import text
-        with engine.connect() as conn:
-            conn.execute(text("ALTER TABLE scenarios ADD COLUMN image_hash VARCHAR(32)"))
-            conn.commit()
-    except Exception:
-        pass
+        from sqlalchemy import inspect, text
 
-    try:
-        from sqlalchemy import text
-        with engine.connect() as conn:
-            conn.execute(text("ALTER TABLE poa_tasks ADD COLUMN opening_line TEXT"))
-            conn.execute(text("ALTER TABLE poa_tasks ADD COLUMN closing_line TEXT"))
-            conn.commit()
-    except Exception:
-        pass
-
-    # 双语 translations JSON 列迁移（英译功能）
-    try:
-        from sqlalchemy import text
-        with engine.connect() as conn:
-            conn.execute(text("ALTER TABLE scenarios ADD COLUMN translations JSON"))
-            conn.commit()
-    except Exception:
-        pass
-    try:
-        from sqlalchemy import text
-        with engine.connect() as conn:
-            conn.execute(text("ALTER TABLE poa_tasks ADD COLUMN translations JSON"))
-            conn.commit()
-    except Exception:
-        pass
-    try:
-        from sqlalchemy import text
-        with engine.connect() as conn:
-            conn.execute(text("ALTER TABLE gaps ADD COLUMN translations JSON"))
-            conn.commit()
-    except Exception:
-        pass
-    try:
-        from sqlalchemy import text
-        with engine.connect() as conn:
-            conn.execute(text("ALTER TABLE input_packs ADD COLUMN translations JSON"))
-            conn.commit()
-    except Exception:
-        pass
-    try:
-        from sqlalchemy import text
-        with engine.connect() as conn:
-            conn.execute(text("ALTER TABLE evaluations ADD COLUMN translations JSON"))
-            conn.commit()
-    except Exception:
-        pass
+        insp = inspect(engine)
+        existing_tables = set(insp.get_table_names())
+        for table in Base.metadata.sorted_tables:
+            if table.name not in existing_tables:
+                continue
+            existing_cols = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in existing_cols:
+                    continue
+                ddl = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(engine.dialect)}"
+                try:
+                    with engine.begin() as conn:
+                        conn.execute(text(ddl))
+                    logger.info("[migrate] 补齐缺失列 %s.%s", table.name, col.name)
+                except Exception as e:
+                    logger.warning("[migrate] 补齐列 %s.%s 失败（忽略）: %s", table.name, col.name, e)
+    except Exception as e:
+        logger.warning("[migrate] 旧表迁移失败（忽略）: %s", e)
 
     yield
 
