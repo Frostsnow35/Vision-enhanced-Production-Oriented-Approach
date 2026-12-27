@@ -39,7 +39,7 @@ POA（Production-Oriented Approach，产出导向法）强调"学用一体"，�
 | ⚙️ **后端** | FastAPI + Python 3.12 | 高性能异步 API |
 | 🗄️ **数据库** | SQLite / PostgreSQL | 开发/生产环境 |
 | ⏳ **异步** | Celery + Redis | 异步任务队列 |
-| 🤖 **AI** | GPT-4V + GPT-4o-mini + Whisper | VLM 场景识别、LLM 诊断评价、ASR 语音转写 |
+| 🤖 **AI** | 豆包（火山方舟） + 火山流式 ASR | 视觉场景识别、诊断评价、WebSocket 流式转写 |
 | ☁️ **存储** | AWS S3 / 兼容存储 | 照片与录音文件存储 |
 
 ---
@@ -131,11 +131,11 @@ npm run dev
 
 前端默认运行在 `http://localhost:3000`。
 
-### 4️⃣ 启动 Celery Worker（可选）
+### 4️⃣ 启动 Celery Worker
 
 ```bash
-cd backend
-celery -A app.tasks worker --loglevel=info --pool=solo
+cd poa-backend
+celery -A tasks.app worker --loglevel=info --pool=solo
 ```
 
 ---

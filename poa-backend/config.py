@@ -119,6 +119,19 @@ PORT = int(os.getenv("PORT", "8000"))
 _backend_dir = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.getenv("UPLOAD_DIR", "/data/uploads" if os.path.isdir("/data") else os.path.join(_backend_dir, "uploads"))
 
+# ---- Redis / Celery 异步任务队列 ----
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", REDIS_URL)
+CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", REDIS_URL)
+
+# ---- S3 对象存储（三个凭证齐备时启用预签名直传，否则回退本地 uploads/）----
+S3_BUCKET = os.getenv("S3_BUCKET", "")
+S3_REGION = os.getenv("S3_REGION", "")
+S3_ENDPOINT_URL = os.getenv("S3_ENDPOINT_URL", "")
+S3_ACCESS_KEY_ID = os.getenv("S3_ACCESS_KEY_ID", "")
+S3_SECRET_ACCESS_KEY = os.getenv("S3_SECRET_ACCESS_KEY", "")
+S3_ENABLED = bool(S3_BUCKET and S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY)
+
 # 豆包 TTS 配置（火山引擎语音合成 V3）
 DOUBAO_TTS_APP_ID = os.getenv("DOUBAO_TTS_APP_ID", "")
 DOUBAO_TTS_TOKEN = os.getenv("DOUBAO_TTS_TOKEN", "")

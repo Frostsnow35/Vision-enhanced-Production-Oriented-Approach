@@ -4,8 +4,6 @@
 import os
 import logging
 from typing import List
-from concurrent.futures import ThreadPoolExecutor, as_completed
-
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
@@ -15,7 +13,7 @@ from schemas import (
     AttemptSubmitRequest,
     AttemptSubmitResponse,
 )
-from services.ai_service import diagnose_attempt, _extract_high_freq_errors
+from tasks import diagnose_attempt_task, extract_high_freq_errors_task
 from models import Attempt, Gap, Evaluation
 
 logging.basicConfig(level=logging.INFO)
@@ -92,20 +90,16 @@ async def submit_attempt1(req: AttemptSubmitRequest, db: Session = Depends(get_d
             evaluation_criteria = t.evaluation_criteria or ""
             scene_context = f"场景：{scene_label}，角色：{task_roles}，目标：{task_goal}"
 
-    # 并行执行诊断 + 高频错误提取
+    # 投递两个 Celery 任务并行执行诊断 + 高频错误提取
     result = {"gaps": []}
     high_freq = []
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        future_diag = executor.submit(diagnose_attempt, diagnosis_text, scene_context)
-        future_hf = executor.submit(_extract_high_freq_errors, diagnosis_text)
-        for future in as_completed([future_diag, future_hf]):
-            try:
-                if future == future_diag:
-                    result = future.result()
-                else:
-                    high_freq = future.result() or []
-            except Exception as e:
-                logger.warning(f"[attempt1] 并行任务失败: {e}")
+    try:
+        future_diag = diagnose_attempt_task.delay(diagnosis_text, scene_context)
+        future_hf = extract_high_freq_errors_task.delay(diagnosis_text)
+        result = future_diag.get(timeout=90) or {"gaps": []}
+        high_freq = future_hf.get(timeout=90) or []
+    except Exception as e:
+        logger.warning(f"[attempt1] Celery 任务失败: {e}")
     gaps = result.get("gaps", [])
 
     # ---- 音频 URL → 本地路径（供发音/副语言分析）----
@@ -195,20 +189,16 @@ async def submit_attempt2(req: AttemptSubmitRequest, db: Session = Depends(get_d
             evaluation_criteria = t.evaluation_criteria or ""
             scene_context = f"场景：{scene_label}，角色：{task_roles}，目标：{task_goal}"
 
-    # 并行执行诊断 + 高频错误提取（异常降级为空结果，避免 500）
+    # 投递两个 Celery 任务并行执行诊断 + 高频错误提取（异常降级为空结果，避免 500）
     result = {"gaps": []}
     high_freq = []
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        future_diag = executor.submit(diagnose_attempt, diagnosis_text, scene_context)
-        future_hf = executor.submit(_extract_high_freq_errors, diagnosis_text)
-        for future in as_completed([future_diag, future_hf]):
-            try:
-                if future == future_diag:
-                    result = future.result()
-                else:
-                    high_freq = future.result() or []
-            except Exception as e:
-                logger.warning(f"[attempt2] 并行任务失败: {e}")
+    try:
+        future_diag = diagnose_attempt_task.delay(diagnosis_text, scene_context)
+        future_hf = extract_high_freq_errors_task.delay(diagnosis_text)
+        result = future_diag.get(timeout=90) or {"gaps": []}
+        high_freq = future_hf.get(timeout=90) or []
+    except Exception as e:
+        logger.warning(f"[attempt2] Celery 任务失败: {e}")
     gaps = result.get("gaps", [])
 
     # ---- 音频 URL → 本地路径（供发音/副语言分析）----
